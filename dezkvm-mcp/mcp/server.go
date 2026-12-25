@@ -64,6 +64,7 @@ const (
 type Screen interface {
 	Frame(ctx context.Context, after time.Time) (jpeg []byte, err error)
 	Size() (width, height int)
+	Delay() time.Duration // how old the picture may be when a frame arrives
 }
 
 // Input is its keyboard and mouse, implemented by ch9329.Device.

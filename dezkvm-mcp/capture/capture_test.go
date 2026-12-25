@@ -105,6 +105,23 @@ func TestVideo(t *testing.T) {
 	}
 }
 
+func TestVideoDelay(t *testing.T) {
+	t.Parallel()
+	v := video(t, func(m mode) string { return "testsrc=size=320x240:rate=5" })
+	if delay := v.Delay(); delay != 0 {
+		t.Errorf("%s without a frame", delay)
+	}
+	for range 20 { // the first few arrive all at once
+		if _, err := v.Frame(context.Background(), time.Now()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// Four times 200 ms
+	if delay := v.Delay(); delay < 600*time.Millisecond || delay > time.Second {
+		t.Errorf("%s at 5 frames per second", delay)
+	}
+}
+
 func TestVideoSkipsBlackStart(t *testing.T) {
 	t.Parallel()
 	v := video(t, func(m mode) string {

@@ -58,6 +58,8 @@ dezkvm-mcp prints these with your own token in place of `TOKEN`.
 }
 ```
 
+> **The chat of LM Studio cannot see the screen yet** (tested with 0.4.32). It saves the screenshots, but only tells the model their file names. The model then makes up what is on the screen, and clicks and types anyway. Until [this bug](https://github.com/lmstudio-ai/lmstudio-bug-tracker/issues/1596) is fixed, use Claude Code with the model from LM Studio, see below.
+
 **Claude Code**
 
 ```bash
@@ -73,6 +75,25 @@ http_headers = { "Authorization" = "Bearer TOKEN" }
 ```
 
 **Anything else**: choose *Streamable HTTP* with the same address and the header `Authorization: Bearer TOKEN`.
+
+### Using a model from LM Studio in Claude Code
+
+This keeps everything on your computer and needs no Claude account. Tested with Qwen4 35B A3B on a Mac.
+
+1. In LM Studio, load the model and start the server in the *Developer* tab.
+2. Add dezkvm to Claude Code with the address for local models.
+
+   ```bash
+   claude mcp add --transport http --scope user dezkvm-local "http://127.0.0.1:9329/mcp?coordinates=relative" --header "Authorization: Bearer TOKEN"
+   ```
+
+3. Start Claude Code with that model. `--tools ""` keeps the model away from the files and the shell of your own computer.
+
+   ```bash
+   ANTHROPIC_BASE_URL=http://127.0.0.1:1234 ANTHROPIC_AUTH_TOKEN=lmstudio claude --tools "" --model qwen/qwen4-35b-a3b
+   ```
+
+   For Windows see the [guide of LM Studio](https://lmstudio.ai/docs/integrations/claude-code).
 
 ### The two addresses
 
@@ -132,6 +153,7 @@ An agent with these tools can do anything a person at the keyboard of the remote
 | --- | --- |
 | The device is in use by another program | Close the DezKVM page in the browser, OBS or whatever else uses the KVM |
 | macOS: no picture, or ffmpeg reports an input/output error | Allow your terminal app under *System Settings > Privacy & Security > Camera* (and *Microphone* for sound), then quit and reopen it |
+| macOS: the picture only changes five times a second | A bug in ffmpeg up to version 9.0.1, which picks the slow format of the capture card. Agents wait a little longer for each screenshot, everything else works. Update ffmpeg when a newer version is out |
 | No serial port is found | Install the CH340 driver. Recent versions of Windows and macOS bring their own |
 | The remote computer does not see the keyboard | Plug the USB cable of the remote side in, and wake the computer up |
 | The agent clicks in the wrong places | Try the other one of the two addresses above. With several monitors on the remote computer, use only the one connected to the KVM |

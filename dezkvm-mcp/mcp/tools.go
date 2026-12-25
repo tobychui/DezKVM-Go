@@ -56,9 +56,9 @@ const (
 	dragSteps = 20
 	dragStep  = 15 * time.Millisecond
 
-	// How long it takes until the effect of an action can be seen: the remote
-	// computer has to draw it and the capture card has to deliver it
-	settleTime = 400 * time.Millisecond
+	// How long the remote computer gets to draw the effect of an action. The
+	// time the picture takes to get here comes on top, see Screen.Delay.
+	settleTime = 300 * time.Millisecond
 	// Without a recent action a frame may be this old
 	frameAge = 200 * time.Millisecond
 
@@ -287,7 +287,7 @@ func (s *Server) zoom(ctx context.Context, args json.RawMessage) ([]content, err
 // again when the card delivers a broken frame.
 func (s *Server) view(ctx context.Context, part area) (view []byte, width, height int, err error) {
 	s.mu.Lock()
-	after := s.lastInput.Add(settleTime)
+	after := s.lastInput.Add(settleTime + s.screen.Delay())
 	s.mu.Unlock()
 	if recent := time.Now().Add(-frameAge); after.Before(recent) {
 		after = recent

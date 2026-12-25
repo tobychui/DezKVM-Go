@@ -49,6 +49,8 @@ LM Studio
   Or open this link: {link}
   Load a model that supports both tool use and images, set its context length to
   16000 or more, and turn {name} on in the chat.
+  Up to version 0.4.32 the chat of LM Studio does not show the model any pictures,
+  so it makes up what is on the screen. The README has a way around that.
 
 Claude Code
   claude mcp add --transport http --scope user {name} "{pixels}" --header "Authorization: {authorization}"

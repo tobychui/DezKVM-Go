@@ -35,9 +35,11 @@ func (a *Audio) Record(ctx context.Context, duration time.Duration) ([]int16, er
 	var out bytes.Buffer
 	var messages tail
 	cmd.Stdout, cmd.Stderr = &out, &messages
-	if err := cmd.Start(); err != nil {
+	ended, err := start(cmd)
+	if err != nil {
 		return nil, fmt.Errorf("cannot run %s: %w", a.FFmpeg, err)
 	}
+	defer ended()
 	// Opening the device takes a moment too
 	limit, cancel := context.WithTimeout(ctx, duration+8*time.Second)
 	defer cancel()

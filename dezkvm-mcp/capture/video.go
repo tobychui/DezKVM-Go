@@ -47,6 +47,7 @@ type Video struct {
 	frame   []byte // JPEG
 	taken   time.Time
 	size    image.Point
+	pace    time.Duration // from one frame to the next, on average
 	err     error         // why there is no picture, nil while there is
 	changed chan struct{} // closed and replaced whenever one of the above changes
 }
@@ -99,6 +100,15 @@ func (v *Video) Size() (width, height int) {
 	return v.size.X, v.size.Y
 }
 
+// Delay returns how old the picture may already be when a frame arrives. The card,
+// the system and ffmpeg each hold on to a frame or so. Measured on Windows and
+// macOS, that adds up to four of them at any frame rate.
+func (v *Video) Delay() time.Duration {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	return 4 * v.pace
+}
+
 func (v *Video) update(change func()) {
 	v.mu.Lock()
 	defer v.mu.Unlock()
@@ -146,10 +156,14 @@ func (d Device) videoArgs(m mode) []string {
 		size = []string{"-video_size", fmt.Sprintf("%dx%d", m.width, m.height), "-framerate", strconv.Itoa(m.fps)}
 	}
 	if runtime.GOOS == "darwin" {
-		// AVFoundation only delivers decoded pictures. Ten a second are plenty
-		// for an agent and keep the processor cool.
+		// AVFoundation only delivers decoded pictures. Up to version 9.0.1 ffmpeg
+		// picks the uncompressed format of the card, which has just 5 of them a
+		// second in 1080p, whatever rate it is asked for.
+		//
+		// Each encoder thread would hold back another frame, and without
+		// passthrough ffmpeg repeats old frames to fill up the frame rate.
 		return slices.Concat([]string{"-f", "avfoundation"}, size, []string{"-i", d.ID + ":none"},
-			[]string{"-r", "10", "-c:v", "mjpeg", "-q:v", "3", "-pix_fmt", "yuvj422p"})
+			[]string{"-fps_mode", "passthrough", "-c:v", "mjpeg", "-threads", "1", "-q:v", "3", "-pix_fmt", "yuvj422p"})
 	}
 	// The JPEGs of the card as they are
 	return slices.Concat([]string{"-f", "dshow", "-vcodec", "mjpeg", "-rtbufsize", "64M"}, size,
@@ -170,14 +184,17 @@ func (v *Video) capture(ctx context.Context, m mode) (started bool, err error) {
 	if err != nil {
 		return false, err
 	}
-	if err := cmd.Start(); err != nil {
+	ended, err := start(cmd)
+	if err != nil {
 		return false, fmt.Errorf("cannot run %s: %w", v.ffmpeg, err)
 	}
+	defer ended()
 	defer context.AfterFunc(ctx, func() { cmd.Process.Kill() })()
 	stuck := time.AfterFunc(frameTimeout+warmUp, func() { cmd.Process.Kill() })
 	defer stuck.Stop()
 
-	start, black := time.Now(), true
+	opened, black := time.Now(), true
+	var last time.Time
 	err = readFrames(stdout, func(frame []byte) {
 		now := time.Now()
 		info, err := jpeg.DecodeConfig(bytes.NewReader(frame))
@@ -185,7 +202,11 @@ func (v *Video) capture(ctx context.Context, m mode) (started bool, err error) {
 			return // damaged in transit, there is another one coming
 		}
 		stuck.Reset(frameTimeout)
-		if black && now.Sub(start) < warmUp && isBlack(frame) {
+		if !last.IsZero() {
+			v.measure(now.Sub(last))
+		}
+		last = now
+		if black && now.Sub(opened) < warmUp && isBlack(frame) {
 			return
 		}
 		black = false
@@ -200,6 +221,16 @@ func (v *Video) capture(ctx context.Context, m mode) (started bool, err error) {
 		err = explain(v.device.Name, message)
 	}
 	return started, err
+}
+
+// measure updates the average pace with the time between two frames.
+func (v *Video) measure(gap time.Duration) {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	if v.pace == 0 {
+		v.pace = gap
+	}
+	v.pace += (gap - v.pace) / 8
 }
 
 // readFrames splits the output of ffmpeg's mpjpeg format, which puts a small

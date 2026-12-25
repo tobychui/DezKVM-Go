@@ -14,6 +14,7 @@ import (
 	"regexp"
 	"runtime"
 	"strings"
+	"sync"
 )
 
 // Device is a camera or microphone, which is what capture cards look like.
@@ -80,6 +81,37 @@ func (f FFmpeg) command(args ...string) *exec.Cmd {
 	cmd := exec.Command(string(f), args...)
 	detach(cmd)
 	return cmd
+}
+
+// running is every ffmpeg that captures at the moment.
+var running = struct {
+	sync.Mutex
+	processes map[*os.Process]bool
+}{processes: map[*os.Process]bool{}}
+
+// start runs a command until it ends or KillAll is called. Call ended after
+// waiting for it.
+func start(cmd *exec.Cmd) (ended func(), err error) {
+	running.Lock()
+	defer running.Unlock()
+	if err := cmd.Start(); err != nil {
+		return nil, err
+	}
+	running.processes[cmd.Process] = true
+	return func() {
+		running.Lock()
+		defer running.Unlock()
+		delete(running.processes, cmd.Process)
+	}, nil
+}
+
+// KillAll ends every ffmpeg right before this program exits. They do not notice
+// that on their own as long as the device delivers nothing, and keep it open.
+func KillAll() {
+	running.Lock() // never unlocked, nothing may start after this
+	for process := range running.processes {
+		process.Kill()
+	}
 }
 
 var (

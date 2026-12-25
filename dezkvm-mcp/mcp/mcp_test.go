@@ -68,7 +68,8 @@ func (r *remote) Frame(ctx context.Context, after time.Time) ([]byte, error) {
 	r.asked = after
 	return r.frame, ctx.Err()
 }
-func (r *remote) Size() (int, int) { return 1920, 1080 }
+func (r *remote) Size() (int, int)     { return 1920, 1080 }
+func (r *remote) Delay() time.Duration { return 800 * time.Millisecond }
 
 func (r *remote) got(entry report) error {
 	r.mu.Lock()
@@ -327,7 +328,8 @@ func TestScreenshotShowsTheLastAction(t *testing.T) {
 	h.mustCall("press_keys", `{"keys":"a"}`)
 	pressed := time.Now()
 	h.mustCall("screenshot", `{}`)
-	if wait := h.asked.Sub(pressed); wait < settleTime-50*time.Millisecond || wait > settleTime {
+	want := settleTime + h.Delay()
+	if wait := h.asked.Sub(pressed); wait < want-50*time.Millisecond || wait > want {
 		t.Errorf("asked for a frame %s after the key press", wait)
 	}
 }

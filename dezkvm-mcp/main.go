@@ -90,6 +90,18 @@ func run() error {
 	if err := applyFlags(&settings, program, *video, *audio, *serial); err != nil {
 		return err
 	}
+
+	// Ctrl+C has to work while there are questions, but it does not reach ffmpeg
+	interrupted := make(chan os.Signal, 1)
+	signal.Notify(interrupted, os.Interrupt, syscall.SIGTERM)
+	go func() {
+		if _, ok := <-interrupted; ok {
+			capture.KillAll()
+			fmt.Println()
+			os.Exit(1)
+		}
+	}()
+
 	answered := *video != "" && *serial != ""
 	hardware, err := newTerminal(*setup).setUp(program, &settings, *setup || firstRun && !answered)
 	if err != nil {
@@ -100,9 +112,11 @@ func run() error {
 		log.Printf("The settings could not be saved, you will be asked again next time: %v", err)
 	}
 
-	// Not any earlier, Ctrl+C has to work as usual while there are questions
+	// From here on, Ctrl+C lets go of the remote keyboard first
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+	signal.Stop(interrupted)
+	close(interrupted)
 
 	var sound mcp.Sound
 	if hardware.audio != nil {
